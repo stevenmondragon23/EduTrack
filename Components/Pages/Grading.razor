@@ -1,0 +1,382 @@
+@page "/teacher/grading"
+@rendermode InteractiveServer
+@using System.Globalization
+@using EduTrack.Services
+@inject EduTrackState State
+
+<PageTitle>Activities &amp; Grading</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Activities &amp; Grading</h1>
+        <p class="text-muted mb-0">Create activities and record grades for students enrolled in each subject.</p>
+    </div>
+</div>
+
+@if (!State.Subjects.Any())
+{
+    <div class="card p-4">
+        <h5 class="mb-1">No subjects available</h5>
+        <p class="text-muted mb-0">Create a subject and enroll students before recording grades.</p>
+    </div>
+}
+else
+{
+    <div class="card p-3 mb-4">
+        <h5 class="mb-3">1. Select a subject</h5>
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label" for="subjectSelect">Subject</label>
+                <select id="subjectSelect" class="form-select" value="@selectedSubjectId" @onchange="ChangeSubject">
+                    @foreach (var subject in State.Subjects)
+                    {
+                        <option value="@subject.Id">@subject.Code — @subject.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <div class="small text-muted">
+                    @EnrolledStudents.Count() active student(s) enrolled in this subject
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card p-3 mb-4">
+        <h5 class="mb-3">2. Create an activity</h5>
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label" for="activityTitle">Activity title</label>
+                <input id="activityTitle" class="form-control" @bind="activityTitle" placeholder="e.g. Algebra exam" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="activityArea">Category</label>
+                <select id="activityArea" class="form-select" @bind="activityArea">
+                    <option value="Homework">Homework</option>
+                    <option value="Exam">Exam</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="maxScore">Maximum score</label>
+                <input id="maxScore" type="number" min="0.01" step="0.01" class="form-control" @bind="maxScoreText" />
+            </div>
+            <div class="col-md-2 d-grid">
+                <button type="button" class="btn btn-dark" @onclick="CreateActivity">Add activity</button>
+            </div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(activityMessage))
+        {
+            <div class="small mt-2 @(activityMessageIsError ? "text-warning" : "text-success")">@activityMessage</div>
+        }
+    </div>
+
+    <div class="card p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h5 class="mb-1">3. Select an activity and grade students</h5>
+                <p class="text-muted small mb-0">Only students enrolled in the selected subject are listed.</p>
+            </div>
+            <span class="badge text-bg-dark">@EnrolledStudents.Count() enrolled</span>
+        </div>
+
+        @if (!SubjectActivities.Any())
+        {
+            <div class="rounded border p-3 text-center">
+                <p class="fw-semibold mb-1">No activities for this subject yet</p>
+                <p class="text-muted mb-0">Create an activity above to start entering grades.</p>
+            </div>
+        }
+        else
+        {
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="activitySelect">Activity</label>
+                    <select id="activitySelect" class="form-select" value="@selectedActivityId" @onchange="ChangeActivity">
+                        @foreach (var activity in SubjectActivities)
+                        {
+                            <option value="@activity.Id">@activity.Title (@activity.Area · Max: @activity.MaxScore)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6 d-flex align-items-end">
+                    @if (SelectedActivity is not null)
+                    {
+                        <div class="small text-muted">
+                            Maximum score: <strong>@SelectedActivity.MaxScore</strong>
+                            <span class="mx-1">·</span>
+                            Category: <strong>@SelectedActivity.Area</strong>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-7">
+                    <label class="form-label" for="studentSearch">Search student</label>
+                    <input id="studentSearch" type="search" class="form-control"
+                           placeholder="Search by student name..."
+                           @bind="studentSearch" @bind:event="oninput" />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label" for="sectionFilter">Filter by section</label>
+                    <select id="sectionFilter" class="form-select" @bind="selectedSection">
+                        <option value="">All sections</option>
+                        @foreach (var section in Sections)
+                        {
+                            <option value="@section">@section</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(gradeMessage))
+            {
+                <div class="alert @(gradeMessageIsError ? "alert-warning" : "alert-success") py-2" role="status">
+                    @gradeMessage
+                </div>
+            }
+
+            @if (!EnrolledStudents.Any())
+            {
+                <div class="rounded border p-3 text-center">
+                    <p class="fw-semibold mb-1">No active students enrolled</p>
+                    <p class="text-muted mb-0">Enroll students in this subject to make them available for grading.</p>
+                </div>
+            }
+            else if (!FilteredStudents.Any())
+            {
+                <div class="rounded border p-3 text-center text-muted">
+                    No enrolled students match these filters.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Student</th>
+                                <th>Email</th>
+                                <th>Section</th>
+                                <th style="min-width: 150px;">Score / @SelectedActivity!.MaxScore</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var student in FilteredStudents)
+                            {
+                                var savedGrade = GetSubmittedGrade(student.Id);
+                                <tr>
+                                    <td class="fw-semibold">@student.Name</td>
+                                    <td class="text-muted">@student.Email</td>
+                                    <td>@student.Section</td>
+                                    <td>
+                                        @if (savedGrade is not null)
+                                        {
+                                            <span class="fw-semibold">@savedGrade.Score</span>
+                                        }
+                                        else
+                                        {
+                                            <input type="number" min="0" max="@SelectedActivity!.MaxScore" step="0.01"
+                                                   class="form-control form-control-sm"
+                                                   value="@GetScoreInput(student.Id)"
+                                                   placeholder="Enter score"
+                                                   @oninput="e => UpdateScore(student.Id, e.Value?.ToString())" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (savedGrade is not null)
+                                        {
+                                            <span class="badge text-bg-success">Submitted</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge text-bg-secondary">Pending</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                    <span class="small text-muted">Submitted grades are locked and cannot be edited.</span>
+                    <button type="button" class="btn btn-dark" @onclick="SubmitGrades">
+                        Submit entered grades
+                    </button>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private int selectedSubjectId;
+    private int? selectedActivityId;
+    private string studentSearch = "";
+    private string selectedSection = "";
+    private string activityTitle = "";
+    private string activityArea = "Homework";
+    private string maxScoreText = "20";
+    private readonly Dictionary<int, string> scoreInputs = new();
+    private string activityMessage = "";
+    private bool activityMessageIsError;
+    private string gradeMessage = "";
+    private bool gradeMessageIsError;
+
+    private IEnumerable<EduTrackState.StudentItem> EnrolledStudents =>
+        State.Enrollments
+            .Where(enrollment => enrollment.SubjectId == selectedSubjectId)
+            .Select(enrollment => State.Students.FirstOrDefault(student => student.Id == enrollment.StudentId))
+            .Where(student => student is not null && student.Active)
+            .Select(student => student!)
+            .DistinctBy(student => student.Id)
+            .OrderBy(student => student.Name);
+
+    private IEnumerable<string> Sections =>
+        EnrolledStudents
+            .Select(student => student.Section)
+            .Where(section => !string.IsNullOrWhiteSpace(section))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(section => section);
+
+    private IEnumerable<EduTrackState.StudentItem> FilteredStudents =>
+        EnrolledStudents.Where(student =>
+            (string.IsNullOrWhiteSpace(studentSearch) ||
+             student.Name.Contains(studentSearch.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(selectedSection) ||
+             string.Equals(student.Section, selectedSection, StringComparison.OrdinalIgnoreCase)));
+
+    private IEnumerable<EduTrackState.ActivityItem> SubjectActivities =>
+        State.Activities.Where(activity => activity.SubjectId == selectedSubjectId);
+
+    private EduTrackState.ActivityItem? SelectedActivity =>
+        SubjectActivities.FirstOrDefault(activity => activity.Id == selectedActivityId);
+
+    protected override void OnInitialized()
+    {
+        selectedSubjectId = State.Subjects.FirstOrDefault()?.Id ?? 0;
+        selectedActivityId = SubjectActivities.FirstOrDefault()?.Id;
+    }
+
+    private void ChangeSubject(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var subjectId))
+        {
+            selectedSubjectId = subjectId;
+            selectedActivityId = SubjectActivities.FirstOrDefault()?.Id;
+            ResetGradingFilters();
+        }
+    }
+
+    private void ChangeActivity(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var activityId))
+        {
+            selectedActivityId = activityId;
+            scoreInputs.Clear();
+            gradeMessage = "";
+        }
+    }
+
+    private void CreateActivity()
+    {
+        if (string.IsNullOrWhiteSpace(activityTitle))
+        {
+            SetActivityMessage("Enter an activity title.", true);
+            return;
+        }
+
+        if (!decimal.TryParse(maxScoreText, NumberStyles.Number, CultureInfo.InvariantCulture, out var maxScore) ||
+            maxScore <= 0)
+        {
+            SetActivityMessage("Maximum score must be a number greater than zero.", true);
+            return;
+        }
+
+        var activity = State.AddActivity(selectedSubjectId, activityTitle.Trim(), activityArea, maxScore);
+        selectedActivityId = activity.Id;
+        activityTitle = "";
+        scoreInputs.Clear();
+        gradeMessage = "";
+        SetActivityMessage("Activity created. You can now enter student grades.", false);
+    }
+
+    private void SubmitGrades()
+    {
+        if (SelectedActivity is null)
+        {
+            SetGradeMessage("Select an activity first.", true);
+            return;
+        }
+
+        var pendingEntries = EnrolledStudents
+            .Where(student => GetSubmittedGrade(student.Id) is null)
+            .Where(student => scoreInputs.TryGetValue(student.Id, out var value) && !string.IsNullOrWhiteSpace(value))
+            .ToList();
+
+        if (!pendingEntries.Any())
+        {
+            SetGradeMessage("Enter at least one score before submitting.", true);
+            return;
+        }
+
+        var parsedScores = new List<(int StudentId, decimal Score)>();
+        foreach (var student in pendingEntries)
+        {
+            var rawScore = scoreInputs[student.Id];
+            if (!decimal.TryParse(rawScore, NumberStyles.Number, CultureInfo.InvariantCulture, out var score) ||
+                score < 0 || score > SelectedActivity.MaxScore)
+            {
+                SetGradeMessage($"Enter a valid score for {student.Name}, between 0 and {SelectedActivity.MaxScore}.", true);
+                return;
+            }
+
+            parsedScores.Add((student.Id, score));
+        }
+
+        foreach (var entry in parsedScores)
+        {
+            State.SubmitGrade(SelectedActivity.Id, entry.StudentId, entry.Score);
+            scoreInputs.Remove(entry.StudentId);
+        }
+
+        SetGradeMessage($"{parsedScores.Count} grade(s) submitted successfully. Submitted grades are now locked.", false);
+    }
+
+    private EduTrackState.GradeItem? GetSubmittedGrade(int studentId) =>
+        State.Grades.FirstOrDefault(grade =>
+            grade.ActivityId == selectedActivityId &&
+            grade.StudentId == studentId &&
+            grade.IsSubmitted);
+
+    private string GetScoreInput(int studentId) =>
+        scoreInputs.TryGetValue(studentId, out var value) ? value : "";
+
+    private void UpdateScore(int studentId, string? value)
+    {
+        scoreInputs[studentId] = value ?? "";
+    }
+
+    private void ResetGradingFilters()
+    {
+        studentSearch = "";
+        selectedSection = "";
+        scoreInputs.Clear();
+        gradeMessage = "";
+        activityMessage = "";
+    }
+
+    private void SetActivityMessage(string message, bool isError)
+    {
+        activityMessage = message;
+        activityMessageIsError = isError;
+    }
+
+    private void SetGradeMessage(string message, bool isError)
+    {
+        gradeMessage = message;
+        gradeMessageIsError = isError;
+    }
+}
