@@ -3,7 +3,14 @@ namespace EduTrack.Services;
 public class EduTrackState
 {
     public record TeacherItem(int Id, string Name, string Email, string Specialty, bool Active);
-    public record SubjectItem(int Id, string Code, string Name, int? TeacherId, string TeacherName);
+    public record SubjectItem(
+        int Id,
+        string Code,
+        string Name,
+        int? TeacherId,
+        string TeacherName,
+        decimal HomeworkWeight = 50m,
+        decimal ExamWeight = 50m);
     public record StudentItem(int Id, string Name, string Email, string Section, bool Active);
     public record EnrollmentItem(int Id, int StudentId, string StudentName, int SubjectId, string SubjectName);
     public record ActivityItem(int Id, int SubjectId, string Title, string Area, decimal MaxScore);
@@ -14,10 +21,6 @@ public class EduTrackState
     private int _nextStudentId = 1;
     private int _nextEnrollmentId = 1;
     private int _nextActivityId = 1;
-
-   
-    public string ActiveRole { get; set; } = "Student";
-    public int ActiveStudentId { get; set; } = 1;
 
     public List<TeacherItem> Teachers { get; } = new();
     public List<SubjectItem> Subjects { get; } = new();
@@ -53,9 +56,7 @@ public class EduTrackState
     {
         var idx = Teachers.FindIndex(t => t.Id == id);
         if (idx != -1)
-        {
             Teachers[idx] = Teachers[idx] with { Name = name, Email = email, Specialty = specialty };
-        }
     }
 
     public void DeleteTeacher(int id)
@@ -74,18 +75,37 @@ public class EduTrackState
     public void UpdateSubject(int id, string code, string name, int teacherId)
     {
         var idx = Subjects.FindIndex(s => s.Id == id);
-        if (idx != -1)
+        if (idx == -1)
+            return;
+
+        var teacher = Teachers.FirstOrDefault(t => t.Id == teacherId);
+        Subjects[idx] = Subjects[idx] with
         {
-            var teacher = Teachers.FirstOrDefault(t => t.Id == teacherId);
-            var teacherLabel = teacher?.Name ?? "Unassigned";
-            Subjects[idx] = Subjects[idx] with
-            {
-                Code = code,
-                Name = name,
-                TeacherId = teacherId,
-                TeacherName = teacherLabel
-            };
-        }
+            Code = code,
+            Name = name,
+            TeacherId = teacherId,
+            TeacherName = teacher?.Name ?? "Unassigned"
+        };
+    }
+
+    public bool SetSubjectWeights(int subjectId, decimal homeworkWeight, decimal examWeight)
+    {
+        if (homeworkWeight < 0 || examWeight < 0 ||
+            homeworkWeight > 100 || examWeight > 100 ||
+            homeworkWeight + examWeight != 100m)
+            return false;
+
+        var index = Subjects.FindIndex(s => s.Id == subjectId);
+        if (index < 0)
+            return false;
+
+        Subjects[index] = Subjects[index] with
+        {
+            HomeworkWeight = homeworkWeight,
+            ExamWeight = examWeight
+        };
+
+        return true;
     }
 
     public void DeleteSubject(int id)
@@ -94,6 +114,16 @@ public class EduTrackState
     }
 
     // --- Students ---
+    public bool IsStudentEmailAvailable(string email, int? excludingStudentId = null)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return false;
+
+        return !Students.Any(student =>
+            student.Id != excludingStudentId &&
+            string.Equals(student.Email.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
     public void AddStudent(string name, string email, string section)
     {
         Students.Add(new StudentItem(_nextStudentId++, name, email, section, true));
@@ -103,14 +133,13 @@ public class EduTrackState
     {
         var idx = Students.FindIndex(s => s.Id == id);
         if (idx != -1)
-        {
             Students[idx] = Students[idx] with { Name = name, Email = email, Section = section };
-        }
     }
 
     public void DeleteStudent(int id)
     {
         Students.RemoveAll(s => s.Id == id);
+
     }
 
     // --- Enrollments ---
@@ -121,7 +150,8 @@ public class EduTrackState
 
         var student = Students.FirstOrDefault(s => s.Id == studentId);
         var subject = Subjects.FirstOrDefault(s => s.Id == subjectId);
-        if (student is null || subject is null) return;
+        if (student is null || subject is null)
+            return;
 
         Enrollments.Add(new EnrollmentItem(_nextEnrollmentId++, studentId, student.Name, subjectId, subject.Name));
     }
@@ -141,39 +171,84 @@ public class EduTrackState
 
     public void SubmitGrade(int activityId, int studentId, decimal score)
     {
-        
-        var existing = Grades.FirstOrDefault(g => g.ActivityId == activityId && g.StudentId == studentId);
-        if (existing is not null && existing.IsSubmitted)
+        var existingIndex = Grades.FindIndex(g =>
+            g.ActivityId == activityId && g.StudentId == studentId);
+
+        if (existingIndex >= 0)
+        {
+            if (Grades[existingIndex].IsSubmitted)
+                return;
+
+            Grades[existingIndex] = new GradeItem(activityId, studentId, score, true);
             return;
+        }
 
         Grades.Add(new GradeItem(activityId, studentId, score, true));
     }
 
     // --- Calculations ---
-    public decimal GetStudentSubjectAverage(int studentId, int subjectId)
+    // Returns null when no category has any submitted grades.
+    // Within each category, grades are aggregated by earned points / possible points.
+    // Category weights are then applied and renormalized across categories that have grades.
+    public decimal? GetStudentSubjectAverage(int studentId, int subjectId)
     {
-        var subjectActivityIds = Activities
-            .Where(a => a.SubjectId == subjectId)
-            .Select(a => a.Id)
-            .ToHashSet();
+        var subject = Subjects.FirstOrDefault(s => s.Id == subjectId);
+        if (subject is null)
+            return null;
 
-        var studentGrades = Grades
-            .Where(g => g.StudentId == studentId && g.IsSubmitted && subjectActivityIds.Contains(g.ActivityId))
-            .ToList();
+        decimal weightedTotal = 0m;
+        decimal appliedWeight = 0m;
 
-        if (studentGrades.Count == 0)
-            return 0;
+        ApplyCategoryAverage("Homework", subject.HomeworkWeight);
+        ApplyCategoryAverage("Exam", subject.ExamWeight);
 
-        var percentages = new List<decimal>();
-        foreach (var grade in studentGrades)
+        return appliedWeight == 0m
+            ? null
+            : Math.Round(weightedTotal / appliedWeight, 1);
+
+        void ApplyCategoryAverage(string category, decimal weight)
         {
-            var activity = Activities.FirstOrDefault(a => a.Id == grade.ActivityId);
-            if (activity is not null && activity.MaxScore > 0)
-            {
-                percentages.Add((grade.Score / activity.MaxScore) * 100m);
-            }
-        }
+            if (weight <= 0m)
+                return;
 
-        return percentages.Count == 0 ? 0 : Math.Round(percentages.Average(), 1);
+            var categoryActivities = Activities
+                .Where(a => a.SubjectId == subjectId &&
+                            string.Equals(a.Area, category, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(a => a.Id);
+
+            if (categoryActivities.Count == 0)
+                return;
+
+            var categoryGrades = Grades
+                .Where(g => g.StudentId == studentId &&
+                            g.IsSubmitted &&
+                            categoryActivities.ContainsKey(g.ActivityId))
+                .GroupBy(g => g.ActivityId)
+                .Select(group => group.Last())
+                .ToList();
+
+            if (categoryGrades.Count == 0)
+                return;
+
+            decimal earnedPoints = 0m;
+            decimal possiblePoints = 0m;
+
+            foreach (var grade in categoryGrades)
+            {
+                var activity = categoryActivities[grade.ActivityId];
+                if (activity.MaxScore <= 0m)
+                    continue;
+
+                earnedPoints += grade.Score;
+                possiblePoints += activity.MaxScore;
+            }
+
+            if (possiblePoints <= 0m)
+                return;
+
+            var categoryAverage = earnedPoints / possiblePoints * 100m;
+            weightedTotal += categoryAverage * weight;
+            appliedWeight += weight;
+        }
     }
 }

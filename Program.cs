@@ -8,6 +8,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSingleton<EduTrackState>();
+builder.Services.AddScoped<EduTrackSession>();
 
 var app = builder.Build();
 

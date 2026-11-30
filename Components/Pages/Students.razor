@@ -28,6 +28,12 @@
                 <input type="text" class="form-control" @bind="section" placeholder="e.g. Section A" />
             </div>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(validationMessage))
+        {
+            <div class="alert alert-warning py-2" role="alert">@validationMessage</div>
+        }
+
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-dark" @onclick="SaveStudent">Save</button>
             <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Cancel</button>
@@ -87,68 +93,77 @@ else
 }
 
 @code {
-    string search = "";
-    bool showForm = false;
-    int? editingId = null;
+    private string search = "";
+    private bool showForm;
+    private int? editingId;
 
-    string name = "";
-    string email = "";
-    string section = "";
+    private string name = "";
+    private string email = "";
+    private string section = "";
+    private string validationMessage = "";
 
-    IEnumerable<EduTrackState.StudentItem> Filtered => State.Students.Where(s =>
+    private IEnumerable<EduTrackState.StudentItem> Filtered => State.Students.Where(s =>
         string.IsNullOrWhiteSpace(search) ||
         s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
         s.Email.Contains(search, StringComparison.OrdinalIgnoreCase) ||
         s.Section.Contains(search, StringComparison.OrdinalIgnoreCase));
 
-    void OpenAddForm()
+    private void OpenAddForm()
     {
         editingId = null;
         name = "";
         email = "";
         section = "";
+        validationMessage = "";
         showForm = true;
     }
 
-    void EditStudent(EduTrackState.StudentItem s)
+    private void EditStudent(EduTrackState.StudentItem student)
     {
-        editingId = s.Id;
-        name = s.Name;
-        email = s.Email;
-        section = s.Section;
+        editingId = student.Id;
+        name = student.Name;
+        email = student.Email;
+        section = student.Section;
+        validationMessage = "";
         showForm = true;
     }
 
-    void SaveStudent()
+    private void SaveStudent()
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
+        {
+            validationMessage = "Enter the student's name and email.";
             return;
+        }
+
+        if (!State.IsStudentEmailAvailable(email, editingId))
+        {
+            validationMessage = "That email is already registered to another student. Each student must have a unique email.";
+            return;
+        }
 
         var cleanSection = string.IsNullOrWhiteSpace(section) ? "General" : section.Trim();
 
         if (editingId is null)
-        {
             State.AddStudent(name.Trim(), email.Trim(), cleanSection);
-        }
         else
-        {
             State.UpdateStudent(editingId.Value, name.Trim(), email.Trim(), cleanSection);
-        }
 
         CancelForm();
     }
 
-    void DeleteStudent(int id)
+    private void DeleteStudent(int id)
     {
         State.DeleteStudent(id);
     }
 
-    void CancelForm()
+    private void CancelForm()
     {
         showForm = false;
         editingId = null;
         name = "";
         email = "";
         section = "";
+        validationMessage = "";
     }
 }
