@@ -156,9 +156,9 @@ else
                     <label class="form-label" for="sectionFilter">Filter by section</label>
                     <select id="sectionFilter" class="form-select" @bind="selectedSection">
                         <option value="">All sections</option>
-                        @foreach (var section in Sections)
+                        @foreach (var item in Sections)
                         {
-                            <option value="@section">@section</option>
+                            <option value="@item">@item</option>
                         }
                     </select>
                 </div>
