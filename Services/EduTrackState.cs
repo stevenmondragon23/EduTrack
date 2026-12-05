@@ -289,6 +289,94 @@ public class EduTrackState
         Reload();
     }
 
+
+    // Teacher authorization
+
+    public int? GetTeacherIdForUser(string userId)
+    {
+        return _db.Teachers
+            .Where(t => t.UserId == userId && t.Active)
+            .Select(t => (int?)t.Id)
+            .FirstOrDefault();
+    }
+
+    public List<SubjectItem> GetTeacherSubjects(string userId)
+    {
+        var teacherId = GetTeacherIdForUser(userId);
+
+        if (teacherId is null)
+            return new List<SubjectItem>();
+
+        return Subjects
+            .Where(s => s.TeacherId == teacherId)
+            .ToList();
+    }
+
+    private bool IsSubjectAssignedToTeacher(int subjectId, string userId)
+    {
+        return _db.Subjects.Any(s =>
+            s.Id == subjectId &&
+            s.Teacher != null &&
+            s.Teacher.UserId == userId &&
+            s.Teacher.Active);
+    }
+
+    public bool SetSubjectWeightsForTeacher(
+        string userId,
+        int subjectId,
+        decimal homeworkWeight,
+        decimal examWeight)
+    {
+        if (!IsSubjectAssignedToTeacher(subjectId, userId))
+            return false;
+
+        return SetSubjectWeights(subjectId, homeworkWeight, examWeight);
+    }
+
+    public ActivityItem AddActivityForTeacher(
+        string userId,
+        int subjectId,
+        string title,
+        string area,
+        decimal maxScore)
+    {
+        if (!IsSubjectAssignedToTeacher(subjectId, userId))
+            throw new UnauthorizedAccessException(
+                "You are not assigned to this subject.");
+
+        return AddActivity(subjectId, title, area, maxScore);
+    }
+
+    public void SubmitGradeForTeacher(
+        string userId,
+        int activityId,
+        int studentId,
+        decimal score)
+    {
+        var activity = _db.Activities
+            .AsNoTracking()
+            .FirstOrDefault(a => a.Id == activityId);
+
+        if (activity is null ||
+            !IsSubjectAssignedToTeacher(activity.SubjectId, userId))
+        {
+            throw new UnauthorizedAccessException(
+                "You are not authorized to grade this subject.");
+        }
+
+        var isEnrolled = _db.Enrollments.Any(e =>
+            e.SubjectId == activity.SubjectId &&
+            e.StudentId == studentId);
+
+        if (!isEnrolled)
+            throw new InvalidOperationException(
+                "The student is not enrolled in this subject.");
+
+        SubmitGrade(activityId, studentId, score);
+    }
+
+
+
     // Activities and grades
 
     public ActivityItem AddActivity(int subjectId, string title, string area, decimal maxScore)

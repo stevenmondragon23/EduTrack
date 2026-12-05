@@ -3,15 +3,13 @@
         <AuthorizeRouteView RouteData="routeData"
                             DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>
-                <LayoutView Layout="typeof(Layout.MainLayout)">
-                    <div class="container mt-5">
-                        <h3>Access denied</h3>
-                        <p>You must sign in to access this page.</p>
-                        <a href="/Account/Login" class="btn btn-primary">
-                            Sign in
-                        </a>
-                    </div>
-                </LayoutView>
+                <div class="container mt-5">
+                    <h3>Access denied</h3>
+                    <p>You must sign in to access this page.</p>
+                    <a href="/Account/Login" class="btn btn-primary">
+                        Sign in
+                    </a>
+                </div>
             </NotAuthorized>
             <Authorizing>
                 <p>Checking permissions...</p>

@@ -51,8 +51,8 @@
                     @if (userAuth.User.IsInRole("Teacher"))
                     {
                         <li class="nav-item">
-                            <NavLink class="nav-link" href="grading">
-                                Grading
+                            <NavLink class="nav-link" href="/teacher/grading">
+                             Grading
                             </NavLink>
                         </li>
                     }
@@ -60,11 +60,12 @@
             </Authorized>
 
             <NotAuthorized>
-                <p class="text-muted small">You are not signed in.</p>
-                <a href="/Account/Login" class="btn btn-primary btn-sm">
-                    Sign in
-                </a>
-            </NotAuthorized>
+    <p class="text-muted small">You are not signed in.</p>
+    <a href="/Account/Login" class="btn btn-primary btn-sm">
+        Sign in
+    </a>
+</NotAuthorized>
+
         </AuthorizeView>
     </nav>
 

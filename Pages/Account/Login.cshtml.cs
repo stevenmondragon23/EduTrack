@@ -39,10 +39,14 @@ public class LoginModel : PageModel
             lockoutOnFailure: true);
 
         if (result.Succeeded)
-        {
-            return LocalRedirect(
-                string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl);
-        }
+{
+    var destination = string.IsNullOrWhiteSpace(ReturnUrl)
+        || ReturnUrl == "/"
+            ? "/dashboard"
+            : ReturnUrl;
+
+    return LocalRedirect(destination);
+}
 
         if (result.IsLockedOut)
         {
