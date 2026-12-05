@@ -1,7 +1,10 @@
+
 @page "/students"
+@attribute [Authorize(Roles = "Admin")]
 @rendermode InteractiveServer
 @using EduTrack.Services
 @inject EduTrackState State
+@inject AcademicAccountService Accounts
 
 <PageTitle>Students</PageTitle>
 
@@ -14,35 +17,69 @@
 {
     <div class="card p-3 mb-3">
         <h5 class="mb-3">@(editingId is null ? "Register student" : "Edit student")</h5>
+
         <div class="row g-2 mb-3">
             <div class="col-md-4">
                 <label class="form-label">Full name</label>
-                <input type="text" class="form-control" @bind="name" placeholder="e.g. Alex Rivera" />
+                <input type="text" class="form-control" @bind="name" />
             </div>
+
             <div class="col-md-4">
                 <label class="form-label">Email</label>
-                <input type="email" class="form-control" @bind="email" placeholder="alex@edutrack.edu" />
+                <input type="email"
+                       class="form-control"
+                       @bind="email"
+                       readonly="@(editingId is not null)" />
             </div>
+
             <div class="col-md-4">
                 <label class="form-label">Grade / Section</label>
-                <input type="text" class="form-control" @bind="section" placeholder="e.g. Section A" />
+                <input type="text" class="form-control" @bind="section" />
             </div>
+
+            @if (editingId is null)
+            {
+                <div class="col-md-6">
+                    <label class="form-label">Initial password</label>
+                    <input type="password" class="form-control" @bind="password" />
+                    <small class="text-muted">
+                        Minimum 8 characters, including uppercase, lowercase,
+                        number and special character.
+                    </small>
+                </div>
+            }
         </div>
 
         @if (!string.IsNullOrWhiteSpace(validationMessage))
         {
-            <div class="alert alert-warning py-2" role="alert">@validationMessage</div>
+            <div class="alert alert-warning py-2" role="alert">
+                @validationMessage
+            </div>
         }
 
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-dark" @onclick="SaveStudent">Save</button>
-            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Cancel</button>
+            <button type="button"
+                    class="btn btn-dark"
+                    @onclick="SaveStudent"
+                    disabled="@isSaving">
+                @(isSaving ? "Saving..." : "Save")
+            </button>
+
+            <button type="button"
+                    class="btn btn-outline-secondary"
+                    @onclick="CancelForm"
+                    disabled="@isSaving">
+                Cancel
+            </button>
         </div>
     </div>
 }
 
-<input type="search" class="form-control mb-3" placeholder="Search by name or email..."
-       @bind="search" @bind:event="oninput" />
+<input type="search"
+       class="form-control mb-3"
+       placeholder="Search by name or email..."
+       @bind="search"
+       @bind:event="oninput" />
 
 @if (State.Students.Count == 0)
 {
@@ -64,6 +101,7 @@ else
                     <th class="text-end">Actions</th>
                 </tr>
             </thead>
+
             <tbody>
                 @foreach (var s in Filtered)
                 {
@@ -77,8 +115,11 @@ else
                             </span>
                         </td>
                         <td class="text-end">
-                            <button type="button" class="btn btn-sm btn-outline-dark" @onclick="() => EditStudent(s)">Edit</button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteStudent(s.Id)">Delete</button>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark"
+                                    @onclick="() => EditStudent(s)">
+                                Edit
+                            </button>
                         </td>
                     </tr>
                 }
@@ -95,18 +136,21 @@ else
 @code {
     private string search = "";
     private bool showForm;
+    private bool isSaving;
     private int? editingId;
 
     private string name = "";
     private string email = "";
     private string section = "";
+    private string password = "";
     private string validationMessage = "";
 
-    private IEnumerable<EduTrackState.StudentItem> Filtered => State.Students.Where(s =>
-        string.IsNullOrWhiteSpace(search) ||
-        s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-        s.Email.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-        s.Section.Contains(search, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<EduTrackState.StudentItem> Filtered =>
+        State.Students.Where(s =>
+            string.IsNullOrWhiteSpace(search) ||
+            s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+            s.Email.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+            s.Section.Contains(search, StringComparison.OrdinalIgnoreCase));
 
     private void OpenAddForm()
     {
@@ -114,6 +158,7 @@ else
         name = "";
         email = "";
         section = "";
+        password = "";
         validationMessage = "";
         showForm = true;
     }
@@ -124,37 +169,81 @@ else
         name = student.Name;
         email = student.Email;
         section = student.Section;
+        password = "";
         validationMessage = "";
         showForm = true;
     }
 
-    private void SaveStudent()
+    private async Task SaveStudent()
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
+        if (string.IsNullOrWhiteSpace(name) ||
+            string.IsNullOrWhiteSpace(email))
         {
             validationMessage = "Enter the student's name and email.";
             return;
         }
 
-        if (!State.IsStudentEmailAvailable(email, editingId))
+        if (editingId is null &&
+            string.IsNullOrWhiteSpace(password))
         {
-            validationMessage = "That email is already registered to another student. Each student must have a unique email.";
+            validationMessage = "Enter an initial password.";
             return;
         }
 
-        var cleanSection = string.IsNullOrWhiteSpace(section) ? "General" : section.Trim();
+        if (editingId is null &&
+            !State.IsStudentEmailAvailable(email))
+        {
+            validationMessage = "That email is already registered.";
+            return;
+        }
 
-        if (editingId is null)
-            State.AddStudent(name.Trim(), email.Trim(), cleanSection);
-        else
-            State.UpdateStudent(editingId.Value, name.Trim(), email.Trim(), cleanSection);
+        var cleanSection = string.IsNullOrWhiteSpace(section)
+            ? "General"
+            : section.Trim();
 
-        CancelForm();
-    }
+        isSaving = true;
+        validationMessage = "";
 
-    private void DeleteStudent(int id)
-    {
-        State.DeleteStudent(id);
+        try
+        {
+            if (editingId is null)
+            {
+                var result = await Accounts.CreateStudentAsync(
+                    name.Trim(),
+                    email.Trim(),
+                    cleanSection,
+                    password);
+
+                if (!result.Succeeded)
+                {
+                    validationMessage = string.Join(
+                        " ",
+                        result.Errors.Select(error => error.Description));
+
+                    return;
+                }
+
+                State.Refresh();
+            }
+            else
+            {
+                State.UpdateStudent(
+                    editingId.Value,
+                    name.Trim(),
+                    email.Trim(),
+                    cleanSection);
+            }
+
+            CancelForm();
+        }
+        catch (Exception)
+        {
+            validationMessage = "Could not save the student. Check the data and try again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
     }
 
     private void CancelForm()
@@ -164,6 +253,7 @@ else
         name = "";
         email = "";
         section = "";
+        password = "";
         validationMessage = "";
     }
 }

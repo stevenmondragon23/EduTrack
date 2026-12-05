@@ -1,0 +1,57 @@
+
+@page "/Account/Login"
+@model EduTrack.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EduTrack - Sign in</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+</head>
+<body class="bg-dark text-light">
+    <main class="container min-vh-100 d-flex align-items-center justify-content-center">
+        <div class="card bg-secondary text-light border-0 shadow" style="width: 100%; max-width: 420px;">
+            <div class="card-body p-4">
+                <h1 class="h3 fw-bold text-center mb-2">EduTrack</h1>
+                <p class="text-center text-light opacity-75 mb-4">Sign in to your account</p>
+
+                <form method="post">
+                    <input type="hidden" asp-for="ReturnUrl" />
+
+                    <div asp-validation-summary="ModelOnly" class="text-warning mb-3"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Email" class="form-label">Email</label>
+                        <input asp-for="Input.Email" class="form-control"
+                               type="email" autocomplete="username" />
+                        <span asp-validation-for="Input.Email" class="text-warning"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Password" class="form-label">Password</label>
+                        <input asp-for="Input.Password" class="form-control"
+                               type="password" autocomplete="current-password" />
+                        <span asp-validation-for="Input.Password" class="text-warning"></span>
+                    </div>
+
+                    <div class="form-check mb-4">
+                        <input asp-for="Input.RememberMe" class="form-check-input" />
+                        <label asp-for="Input.RememberMe" class="form-check-label">
+                            Remember me
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        Sign in
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

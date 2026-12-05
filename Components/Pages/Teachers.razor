@@ -1,48 +1,92 @@
+
 @page "/teachers"
+@attribute [Authorize(Roles = "Admin")]
 @rendermode InteractiveServer
 @using EduTrack.Services
 @inject EduTrackState State
+@inject AcademicAccountService Accounts
 
 <PageTitle>Teachers</PageTitle>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">Teachers</h1>
-    <button type="button" class="btn btn-dark" @onclick="OpenAddForm">Add teacher</button>
+    <button type="button" class="btn btn-dark" @onclick="OpenAddForm">
+        Add teacher
+    </button>
 </div>
 
 @if (showForm)
 {
     <div class="card p-3 mb-3">
-        <h5 class="mb-3">@(editingId is null ? "Register teacher" : "Edit teacher")</h5>
+        <h5 class="mb-3">
+            @(editingId is null ? "Register teacher" : "Edit teacher")
+        </h5>
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
         <div class="row g-2 mb-3">
             <div class="col-md-4">
                 <label class="form-label">Full name</label>
-                <input type="text" class="form-control" @bind="name" placeholder="e.g. Jane Doe" />
+                <input type="text" class="form-control"
+                       @bind="name" placeholder="e.g. Jane Doe" />
             </div>
+
             <div class="col-md-4">
                 <label class="form-label">Email</label>
-                <input type="email" class="form-control" @bind="email" placeholder="jane@edutrack.edu" />
+                <input type="email" class="form-control"
+                       @bind="email" readonly="@(editingId is not null)"
+                       placeholder="jane@edutrack.edu" />
             </div>
+
             <div class="col-md-4">
                 <label class="form-label">Specialty</label>
-                <input type="text" class="form-control" @bind="specialty" placeholder="e.g. Mathematics" />
+                <input type="text" class="form-control"
+                       @bind="specialty" placeholder="e.g. Mathematics" />
             </div>
         </div>
+
+        @if (editingId is null)
+        {
+            <div class="mb-3">
+                <label class="form-label">Initial password</label>
+                <input type="password" class="form-control"
+                       @bind="password"
+                       autocomplete="new-password"
+                       placeholder="Enter an initial password" />
+                <div class="form-text">
+                    The password must meet EduTrack's security requirements.
+                </div>
+            </div>
+        }
+
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-dark" @onclick="SaveTeacher">Save</button>
-            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Cancel</button>
+            <button type="button" class="btn btn-dark"
+                    @onclick="SaveTeacher" disabled="@isSaving">
+                @(isSaving ? "Saving..." : "Save")
+            </button>
+
+            <button type="button" class="btn btn-outline-secondary"
+                    @onclick="CancelForm" disabled="@isSaving">
+                Cancel
+            </button>
         </div>
     </div>
 }
 
-<input type="search" class="form-control mb-3" placeholder="Search by name, email, or specialty..."
+<input type="search" class="form-control mb-3"
+       placeholder="Search by name, email, or specialty..."
        @bind="search" @bind:event="oninput" />
 
 @if (State.Teachers.Count == 0)
 {
     <div class="card p-4 text-center">
         <p class="fw-semibold mb-1">No teachers yet</p>
-        <p class="text-muted mb-0">Click "Add teacher" to register the first one.</p>
+        <p class="text-muted mb-0">
+            Click "Add teacher" to register the first one.
+        </p>
     </div>
 }
 else
@@ -71,8 +115,11 @@ else
                             </span>
                         </td>
                         <td class="text-end">
-                            <button type="button" class="btn btn-sm btn-outline-dark" @onclick="() => EditTeacher(t)">Edit</button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTeacher(t.Id)">Delete</button>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark"
+                                    @onclick="() => EditTeacher(t)">
+                                Edit
+                            </button>
                         </td>
                     </tr>
                 }
@@ -89,11 +136,14 @@ else
 @code {
     string search = "";
     bool showForm = false;
+    bool isSaving = false;
     int? editingId = null;
 
     string name = "";
     string email = "";
     string specialty = "";
+    string password = "";
+    string errorMessage = "";
 
     IEnumerable<EduTrackState.TeacherItem> Filtered => State.Teachers.Where(t =>
         string.IsNullOrWhiteSpace(search) ||
@@ -107,6 +157,8 @@ else
         name = "";
         email = "";
         specialty = "";
+        password = "";
+        errorMessage = "";
         showForm = true;
     }
 
@@ -116,29 +168,68 @@ else
         name = t.Name;
         email = t.Email;
         specialty = t.Specialty;
+        password = "";
+        errorMessage = "";
         showForm = true;
     }
 
-    void SaveTeacher()
+    async Task SaveTeacher()
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
+        errorMessage = "";
+
+        if (string.IsNullOrWhiteSpace(name) ||
+            string.IsNullOrWhiteSpace(email))
+        {
+            errorMessage = "Name and email are required.";
             return;
-
-        if (editingId is null)
-        {
-            State.AddTeacher(name.Trim(), email.Trim(), specialty.Trim());
-        }
-        else
-        {
-            State.UpdateTeacher(editingId.Value, name.Trim(), email.Trim(), specialty.Trim());
         }
 
-        CancelForm();
-    }
+        if (editingId is null && string.IsNullOrWhiteSpace(password))
+        {
+            errorMessage = "An initial password is required.";
+            return;
+        }
 
-    void DeleteTeacher(int id)
-    {
-        State.DeleteTeacher(id);
+        isSaving = true;
+
+        try
+        {
+            if (editingId is null)
+            {
+                var result = await Accounts.CreateTeacherAsync(
+                    name.Trim(),
+                    email.Trim(),
+                    specialty.Trim(),
+                    password);
+
+                if (!result.Succeeded)
+                {
+                    errorMessage = string.Join(" ",
+                        result.Errors.Select(e => e.Description));
+                    return;
+                }
+
+                State.Refresh();
+            }
+            else
+            {
+                State.UpdateTeacher(
+                    editingId.Value,
+                    name.Trim(),
+                    email.Trim(),
+                    specialty.Trim());
+            }
+
+            CancelForm();
+        }
+        catch
+        {
+            errorMessage = "An unexpected error occurred while saving the teacher.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
     }
 
     void CancelForm()
@@ -148,5 +239,7 @@ else
         name = "";
         email = "";
         specialty = "";
+        password = "";
+        errorMessage = "";
     }
 }
