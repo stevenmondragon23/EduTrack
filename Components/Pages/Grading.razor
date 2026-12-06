@@ -1,7 +1,14 @@
+
 @page "/teacher/grading"
+@attribute [Authorize(Roles = "Teacher")]
 @rendermode InteractiveServer
+
 @using System.Globalization
+@using System.Security.Claims
 @using EduTrack.Services
+@using Microsoft.AspNetCore.Components.Authorization
+
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject EduTrackState State
 
 <PageTitle>Activities &amp; Grading</PageTitle>
@@ -9,31 +16,53 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h1 class="h3 mb-1">Activities &amp; Grading</h1>
-        <p class="text-muted mb-0">Create activities and record grades for students enrolled in each subject.</p>
+        <p class="text-muted mb-0">
+            Create activities and record grades for students enrolled in your subjects.
+        </p>
     </div>
 </div>
 
-@if (!State.Subjects.Any())
+@if (isLoading)
 {
-    <div class="card p-4">
-        <h5 class="mb-1">No subjects available</h5>
-        <p class="text-muted mb-0">Create a subject and enroll students before recording grades.</p>
+    <p>Loading...</p>
+}
+else if (!isAuthorizedTeacher)
+{
+    <div class="alert alert-danger">
+        Your teacher profile is not active or is not linked to your account.
+        Contact the administrator.
+    </div>
+}
+else if (!TeacherSubjects.Any())
+{
+    <div class="card p-4 text-center">
+        <h5 class="mb-1">No subjects assigned</h5>
+        <p class="text-muted mb-0">
+            Contact the administrator to receive a subject assignment.
+        </p>
     </div>
 }
 else
 {
     <div class="card p-3 mb-4">
         <h5 class="mb-3">1. Select a subject</h5>
+
         <div class="row g-3 align-items-end">
             <div class="col-md-6">
                 <label class="form-label" for="subjectSelect">Subject</label>
-                <select id="subjectSelect" class="form-select" value="@selectedSubjectId" @onchange="ChangeSubject">
-                    @foreach (var subject in State.Subjects)
+                <select id="subjectSelect"
+                        class="form-select"
+                        value="@selectedSubjectId"
+                        @onchange="ChangeSubject">
+                    @foreach (var subject in TeacherSubjects)
                     {
-                        <option value="@subject.Id">@subject.Code — @subject.Name</option>
+                        <option value="@subject.Id">
+                            @subject.Code — @subject.Name
+                        </option>
                     }
                 </select>
             </div>
+
             <div class="col-md-6">
                 <div class="small text-muted">
                     @EnrolledStudents.Count() active student(s) enrolled in this subject
@@ -46,31 +75,58 @@ else
     {
         <div class="card p-3 mb-4">
             <h5 class="mb-1">2. Evaluation weights</h5>
+
             <p class="text-muted small mb-3">
                 Configure how much each category contributes to this subject's average.
                 The total must equal 100%. Changes recalculate current averages.
             </p>
+
             <div class="row g-3 align-items-end">
                 <div class="col-sm-4 col-md-3">
-                    <label class="form-label" for="homeworkWeight">Homework (%)</label>
-                    <input id="homeworkWeight" type="number" min="0" max="100" step="0.01"
-                           class="form-control" @bind="homeworkWeightText" />
+                    <label class="form-label" for="homeworkWeight">
+                        Homework (%)
+                    </label>
+                    <input id="homeworkWeight"
+                           type="number"
+                           min="0"
+                           max="100"
+                           step="0.01"
+                           class="form-control"
+                           @bind="homeworkWeightText" />
                 </div>
+
                 <div class="col-sm-4 col-md-3">
-                    <label class="form-label" for="examWeight">Exam (%)</label>
-                    <input id="examWeight" type="number" min="0" max="100" step="0.01"
-                           class="form-control" @bind="examWeightText" />
+                    <label class="form-label" for="examWeight">
+                        Exam (%)
+                    </label>
+                    <input id="examWeight"
+                           type="number"
+                           min="0"
+                           max="100"
+                           step="0.01"
+                           class="form-control"
+                           @bind="examWeightText" />
                 </div>
+
                 <div class="col-sm-4 col-md-3 d-grid">
-                    <button type="button" class="btn btn-outline-dark" @onclick="SaveWeights">Save weights</button>
+                    <button type="button"
+                            class="btn btn-outline-dark"
+                            @onclick="SaveWeights">
+                        Save weights
+                    </button>
                 </div>
+
                 <div class="col-md-3">
-                    <span class="small text-muted">Current total: @(GetWeightTotalText())</span>
+                    <span class="small text-muted">
+                        Current total: @GetWeightTotalText()
+                    </span>
                 </div>
             </div>
+
             @if (!string.IsNullOrWhiteSpace(weightMessage))
             {
-                <div class="small mt-2 @(weightMessageIsError ? "text-warning" : "text-success")" role="status">
+                <div class="small mt-2 @(weightMessageIsError ? "text-warning" : "text-success")"
+                     role="status">
                     @weightMessage
                 </div>
             }
@@ -79,29 +135,60 @@ else
 
     <div class="card p-3 mb-4">
         <h5 class="mb-3">3. Create an activity</h5>
+
         <div class="row g-3 align-items-end">
             <div class="col-md-5">
-                <label class="form-label" for="activityTitle">Activity title</label>
-                <input id="activityTitle" class="form-control" @bind="activityTitle" placeholder="e.g. Algebra exam" />
+                <label class="form-label" for="activityTitle">
+                    Activity title
+                </label>
+                <input id="activityTitle"
+                       class="form-control"
+                       @bind="activityTitle"
+                       placeholder="e.g. Algebra exam" />
             </div>
+
             <div class="col-md-3">
-                <label class="form-label" for="activityArea">Category</label>
-                <select id="activityArea" class="form-select" @bind="activityArea">
-                    <option value="Homework">Homework (@GetCategoryWeight("Homework")%)</option>
-                    <option value="Exam">Exam (@GetCategoryWeight("Exam")%)</option>
+                <label class="form-label" for="activityArea">
+                    Category
+                </label>
+                <select id="activityArea"
+                        class="form-select"
+                        @bind="activityArea">
+                    <option value="Homework">
+                        Homework (@GetCategoryWeight("Homework")%)
+                    </option>
+                    <option value="Exam">
+                        Exam (@GetCategoryWeight("Exam")%)
+                    </option>
                 </select>
             </div>
+
             <div class="col-md-2">
-                <label class="form-label" for="maxScore">Maximum score</label>
-                <input id="maxScore" type="number" min="0.01" step="0.01" class="form-control" @bind="maxScoreText" />
+                <label class="form-label" for="maxScore">
+                    Maximum score
+                </label>
+                <input id="maxScore"
+                       type="number"
+                       min="0.01"
+                       step="0.01"
+                       class="form-control"
+                       @bind="maxScoreText" />
             </div>
+
             <div class="col-md-2 d-grid">
-                <button type="button" class="btn btn-dark" @onclick="CreateActivity">Add activity</button>
+                <button type="button"
+                        class="btn btn-dark"
+                        @onclick="CreateActivity">
+                    Add activity
+                </button>
             </div>
         </div>
+
         @if (!string.IsNullOrWhiteSpace(activityMessage))
         {
-            <div class="small mt-2 @(activityMessageIsError ? "text-warning" : "text-success")">@activityMessage</div>
+            <div class="small mt-2 @(activityMessageIsError ? "text-warning" : "text-success")">
+                @activityMessage
+            </div>
         }
     </div>
 
@@ -109,37 +196,61 @@ else
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
                 <h5 class="mb-1">4. Select an activity and grade students</h5>
-                <p class="text-muted small mb-0">Only students enrolled in the selected subject are listed.</p>
+                <p class="text-muted small mb-0">
+                    Only students enrolled in your selected subject are listed.
+                </p>
             </div>
-            <span class="badge text-bg-dark">@EnrolledStudents.Count() enrolled</span>
+
+            <span class="badge text-bg-dark">
+                @EnrolledStudents.Count() enrolled
+            </span>
         </div>
 
         @if (!SubjectActivities.Any())
         {
             <div class="rounded border p-3 text-center">
-                <p class="fw-semibold mb-1">No activities for this subject yet</p>
-                <p class="text-muted mb-0">Create an activity above to start entering grades.</p>
+                <p class="fw-semibold mb-1">
+                    No activities for this subject yet
+                </p>
+                <p class="text-muted mb-0">
+                    Create an activity above to start entering grades.
+                </p>
             </div>
         }
         else
         {
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="activitySelect">Activity</label>
-                    <select id="activitySelect" class="form-select" value="@selectedActivityId" @onchange="ChangeActivity">
+                    <label class="form-label" for="activitySelect">
+                        Activity
+                    </label>
+                    <select id="activitySelect"
+                            class="form-select"
+                            value="@selectedActivityId"
+                            @onchange="ChangeActivity">
                         @foreach (var activity in SubjectActivities)
                         {
-                            <option value="@activity.Id">@activity.Title (@activity.Area · @GetCategoryWeight(activity.Area)% · Max: @activity.MaxScore)</option>
+                            <option value="@activity.Id">
+                                @activity.Title (@activity.Area ·
+                                @GetCategoryWeight(activity.Area)% ·
+                                Max: @activity.MaxScore)
+                            </option>
                         }
                     </select>
                 </div>
+
                 <div class="col-md-6 d-flex align-items-end">
                     @if (SelectedActivity is not null)
                     {
                         <div class="small text-muted">
-                            Maximum score: <strong>@SelectedActivity.MaxScore</strong>
+                            Maximum score:
+                            <strong>@SelectedActivity.MaxScore</strong>
                             <span class="mx-1">·</span>
-                            Category: <strong>@SelectedActivity.Area (@GetCategoryWeight(SelectedActivity.Area)%)</strong>
+                            Category:
+                            <strong>
+                                @SelectedActivity.Area
+                                (@GetCategoryWeight(SelectedActivity.Area)%)
+                            </strong>
                         </div>
                     }
                 </div>
@@ -147,18 +258,28 @@ else
 
             <div class="row g-3 mb-3">
                 <div class="col-md-7">
-                    <label class="form-label" for="studentSearch">Search student</label>
-                    <input id="studentSearch" type="search" class="form-control"
+                    <label class="form-label" for="studentSearch">
+                        Search student
+                    </label>
+                    <input id="studentSearch"
+                           type="search"
+                           class="form-control"
                            placeholder="Search by student name..."
-                           @bind="studentSearch" @bind:event="oninput" />
+                           @bind="studentSearch"
+                           @bind:event="oninput" />
                 </div>
+
                 <div class="col-md-5">
-                    <label class="form-label" for="sectionFilter">Filter by section</label>
-                    <select id="sectionFilter" class="form-select" @bind="selectedSection">
+                    <label class="form-label" for="sectionFilter">
+                        Filter by section
+                    </label>
+                    <select id="sectionFilter"
+                            class="form-select"
+                            @bind="selectedSection">
                         <option value="">All sections</option>
-                        @foreach (var section in Sections)
+                        @foreach (var item in Sections)
                         {
-                            <option value="@section">@section</option>
+                            <option value="@item">@item</option>
                         }
                     </select>
                 </div>
@@ -166,7 +287,8 @@ else
 
             @if (!string.IsNullOrWhiteSpace(gradeMessage))
             {
-                <div class="alert @(gradeMessageIsError ? "alert-warning" : "alert-success") py-2" role="status">
+                <div class="alert @(gradeMessageIsError ? "alert-warning" : "alert-success") py-2"
+                     role="status">
                     @gradeMessage
                 </div>
             }
@@ -174,8 +296,12 @@ else
             @if (!EnrolledStudents.Any())
             {
                 <div class="rounded border p-3 text-center">
-                    <p class="fw-semibold mb-1">No active students enrolled</p>
-                    <p class="text-muted mb-0">Enroll students in this subject to make them available for grading.</p>
+                    <p class="fw-semibold mb-1">
+                        No active students enrolled
+                    </p>
+                    <p class="text-muted mb-0">
+                        Enroll students in this subject to make them available for grading.
+                    </p>
                 </div>
             }
             else if (!FilteredStudents.Any())
@@ -184,7 +310,7 @@ else
                     No enrolled students match these filters.
                 </div>
             }
-            else
+            else if (SelectedActivity is not null)
             {
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
@@ -193,26 +319,39 @@ else
                                 <th>Student</th>
                                 <th>Email</th>
                                 <th>Section</th>
-                                <th style="min-width: 150px;">Score / @SelectedActivity!.MaxScore</th>
+                                <th style="min-width: 150px;">
+                                    Score / @SelectedActivity.MaxScore
+                                </th>
                                 <th>Status</th>
                             </tr>
                         </thead>
+
                         <tbody>
                             @foreach (var student in FilteredStudents)
                             {
                                 var savedGrade = GetSubmittedGrade(student.Id);
+
                                 <tr>
-                                    <td class="fw-semibold">@student.Name</td>
-                                    <td class="text-muted">@student.Email</td>
+                                    <td class="fw-semibold">
+                                        @student.Name
+                                    </td>
+                                    <td class="text-muted">
+                                        @student.Email
+                                    </td>
                                     <td>@student.Section</td>
                                     <td>
                                         @if (savedGrade is not null)
                                         {
-                                            <span class="fw-semibold">@savedGrade.Score</span>
+                                            <span class="fw-semibold">
+                                                @savedGrade.Score
+                                            </span>
                                         }
                                         else
                                         {
-                                            <input type="number" min="0" max="@SelectedActivity!.MaxScore" step="0.01"
+                                            <input type="number"
+                                                   min="0"
+                                                   max="@SelectedActivity.MaxScore"
+                                                   step="0.01"
                                                    class="form-control form-control-sm"
                                                    value="@GetScoreInput(student.Id)"
                                                    placeholder="Enter score"
@@ -222,11 +361,15 @@ else
                                     <td>
                                         @if (savedGrade is not null)
                                         {
-                                            <span class="badge text-bg-success">Submitted</span>
+                                            <span class="badge text-bg-success">
+                                                Submitted
+                                            </span>
                                         }
                                         else
                                         {
-                                            <span class="badge text-bg-secondary">Pending</span>
+                                            <span class="badge text-bg-secondary">
+                                                Pending
+                                            </span>
                                         }
                                     </td>
                                 </tr>
@@ -236,8 +379,13 @@ else
                 </div>
 
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-                    <span class="small text-muted">Submitted grades are locked and cannot be edited.</span>
-                    <button type="button" class="btn btn-dark" @onclick="SubmitGrades">
+                    <span class="small text-muted">
+                        Submitted grades are locked and cannot be edited.
+                    </span>
+
+                    <button type="button"
+                            class="btn btn-dark"
+                            @onclick="SubmitGrades">
                         Submit entered grades
                     </button>
                 </div>
@@ -247,8 +395,13 @@ else
 }
 
 @code {
+    private string? currentUserId;
+    private bool isAuthorizedTeacher;
+    private bool isLoading = true;
+
     private int selectedSubjectId;
     private int? selectedActivityId;
+
     private string studentSearch = "";
     private string selectedSection = "";
     private string activityTitle = "";
@@ -256,26 +409,41 @@ else
     private string maxScoreText = "20";
     private string homeworkWeightText = "50";
     private string examWeightText = "50";
+
     private readonly Dictionary<int, string> scoreInputs = new();
 
     private string weightMessage = "";
     private bool weightMessageIsError;
+
     private string activityMessage = "";
     private bool activityMessageIsError;
+
     private string gradeMessage = "";
     private bool gradeMessageIsError;
 
+    private List<EduTrackState.SubjectItem> TeacherSubjects =>
+        currentUserId is null
+            ? new()
+            : State.GetTeacherSubjects(currentUserId);
+
     private EduTrackState.SubjectItem? SelectedSubject =>
-        State.Subjects.FirstOrDefault(subject => subject.Id == selectedSubjectId);
+        TeacherSubjects.FirstOrDefault(subject =>
+            subject.Id == selectedSubjectId);
 
     private IEnumerable<EduTrackState.StudentItem> EnrolledStudents =>
-        State.Enrollments
-            .Where(enrollment => enrollment.SubjectId == selectedSubjectId)
-            .Select(enrollment => State.Students.FirstOrDefault(student => student.Id == enrollment.StudentId))
-            .Where(student => student is not null && student.Active)
-            .Select(student => student!)
-            .DistinctBy(student => student.Id)
-            .OrderBy(student => student.Name);
+        SelectedSubject is null
+            ? Enumerable.Empty<EduTrackState.StudentItem>()
+            : State.Enrollments
+                .Where(enrollment =>
+                    enrollment.SubjectId == selectedSubjectId)
+                .Select(enrollment =>
+                    State.Students.FirstOrDefault(student =>
+                        student.Id == enrollment.StudentId))
+                .Where(student =>
+                    student is not null && student.Active)
+                .Select(student => student!)
+                .DistinctBy(student => student.Id)
+                .OrderBy(student => student.Name);
 
     private IEnumerable<string> Sections =>
         EnrolledStudents
@@ -287,21 +455,53 @@ else
     private IEnumerable<EduTrackState.StudentItem> FilteredStudents =>
         EnrolledStudents.Where(student =>
             (string.IsNullOrWhiteSpace(studentSearch) ||
-             student.Name.Contains(studentSearch.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+             student.Name.Contains(
+                 studentSearch.Trim(),
+                 StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(selectedSection) ||
-             string.Equals(student.Section, selectedSection, StringComparison.OrdinalIgnoreCase)));
+             string.Equals(
+                 student.Section,
+                 selectedSection,
+                 StringComparison.OrdinalIgnoreCase)));
 
     private IEnumerable<EduTrackState.ActivityItem> SubjectActivities =>
-        State.Activities.Where(activity => activity.SubjectId == selectedSubjectId);
+        SelectedSubject is null
+            ? Enumerable.Empty<EduTrackState.ActivityItem>()
+            : State.Activities.Where(activity =>
+                activity.SubjectId == selectedSubjectId);
 
     private EduTrackState.ActivityItem? SelectedActivity =>
-        SubjectActivities.FirstOrDefault(activity => activity.Id == selectedActivityId);
+        SubjectActivities.FirstOrDefault(activity =>
+            activity.Id == selectedActivityId);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        selectedSubjectId = State.Subjects.FirstOrDefault()?.Id ?? 0;
-        selectedActivityId = SubjectActivities.FirstOrDefault()?.Id;
-        LoadWeightInputs();
+        var authState =
+            await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        var user = authState.User;
+
+        currentUserId =
+            user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        isAuthorizedTeacher =
+            user.Identity?.IsAuthenticated == true &&
+            user.IsInRole("Teacher") &&
+            !string.IsNullOrWhiteSpace(currentUserId) &&
+            State.GetTeacherIdForUser(currentUserId) is not null;
+
+        if (isAuthorizedTeacher)
+        {
+            selectedSubjectId =
+                TeacherSubjects.FirstOrDefault()?.Id ?? 0;
+
+            selectedActivityId =
+                SubjectActivities.FirstOrDefault()?.Id;
+
+            LoadWeightInputs();
+        }
+
+        isLoading = false;
     }
 
     private void ChangeSubject(ChangeEventArgs args)
@@ -309,8 +509,13 @@ else
         if (!int.TryParse(args.Value?.ToString(), out var subjectId))
             return;
 
+        if (!TeacherSubjects.Any(subject => subject.Id == subjectId))
+            return;
+
         selectedSubjectId = subjectId;
-        selectedActivityId = SubjectActivities.FirstOrDefault()?.Id;
+        selectedActivityId =
+            SubjectActivities.FirstOrDefault()?.Id;
+
         LoadWeightInputs();
         ResetGradingFilters();
     }
@@ -324,8 +529,14 @@ else
             return;
         }
 
-        homeworkWeightText = SelectedSubject.HomeworkWeight.ToString("0.##", CultureInfo.InvariantCulture);
-        examWeightText = SelectedSubject.ExamWeight.ToString("0.##", CultureInfo.InvariantCulture);
+        homeworkWeightText =
+            SelectedSubject.HomeworkWeight.ToString(
+                "0.##", CultureInfo.InvariantCulture);
+
+        examWeightText =
+            SelectedSubject.ExamWeight.ToString(
+                "0.##", CultureInfo.InvariantCulture);
+
         weightMessage = "";
     }
 
@@ -334,112 +545,214 @@ else
         if (SelectedSubject is null)
             return 50m;
 
-        return string.Equals(category, "Homework", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(
+                category, "Homework",
+                StringComparison.OrdinalIgnoreCase)
             ? SelectedSubject.HomeworkWeight
-            : string.Equals(category, "Exam", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(
+                category, "Exam",
+                StringComparison.OrdinalIgnoreCase)
                 ? SelectedSubject.ExamWeight
                 : 0m;
     }
 
     private string GetWeightTotalText()
     {
-        var homework = decimal.TryParse(homeworkWeightText, NumberStyles.Number, CultureInfo.InvariantCulture, out var h) ? h : 0m;
-        var exam = decimal.TryParse(examWeightText, NumberStyles.Number, CultureInfo.InvariantCulture, out var e) ? e : 0m;
+        var homework = decimal.TryParse(
+            homeworkWeightText,
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var h) ? h : 0m;
+
+        var exam = decimal.TryParse(
+            examWeightText,
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var e) ? e : 0m;
+
         return $"{homework + exam:0.##}%";
     }
 
     private void SaveWeights()
     {
-        if (!decimal.TryParse(homeworkWeightText, NumberStyles.Number, CultureInfo.InvariantCulture, out var homework) ||
-            !decimal.TryParse(examWeightText, NumberStyles.Number, CultureInfo.InvariantCulture, out var exam))
+        if (currentUserId is null || SelectedSubject is null)
+            return;
+
+        if (!decimal.TryParse(
+                homeworkWeightText,
+                NumberStyles.Number,
+                CultureInfo.InvariantCulture,
+                out var homework) ||
+            !decimal.TryParse(
+                examWeightText,
+                NumberStyles.Number,
+                CultureInfo.InvariantCulture,
+                out var exam))
         {
             SetWeightMessage("Enter valid numeric percentages.", true);
             return;
         }
 
-        if (!State.SetSubjectWeights(selectedSubjectId, homework, exam))
+        if (!State.SetSubjectWeightsForTeacher(
+                currentUserId,
+                selectedSubjectId,
+                homework,
+                exam))
         {
-            SetWeightMessage("Homework and Exam weights must each be between 0 and 100, and their total must equal 100%.", true);
+            SetWeightMessage(
+                "Invalid weights or unauthorized subject.",
+                true);
             return;
         }
 
         LoadWeightInputs();
-        SetWeightMessage("Evaluation weights saved. Existing course averages have been recalculated.", false);
+
+        SetWeightMessage(
+            "Evaluation weights saved. Existing averages have been recalculated.",
+            false);
     }
 
     private void ChangeActivity(ChangeEventArgs args)
     {
-        if (int.TryParse(args.Value?.ToString(), out var activityId))
-        {
-            selectedActivityId = activityId;
-            scoreInputs.Clear();
-            gradeMessage = "";
-        }
+        if (!int.TryParse(args.Value?.ToString(), out var activityId))
+            return;
+
+        if (!SubjectActivities.Any(activity => activity.Id == activityId))
+            return;
+
+        selectedActivityId = activityId;
+        scoreInputs.Clear();
+        gradeMessage = "";
     }
 
     private void CreateActivity()
     {
+        if (currentUserId is null || SelectedSubject is null)
+            return;
+
         if (string.IsNullOrWhiteSpace(activityTitle))
         {
             SetActivityMessage("Enter an activity title.", true);
             return;
         }
 
-        if (!decimal.TryParse(maxScoreText, NumberStyles.Number, CultureInfo.InvariantCulture, out var maxScore) ||
+        if (!decimal.TryParse(
+                maxScoreText,
+                NumberStyles.Number,
+                CultureInfo.InvariantCulture,
+                out var maxScore) ||
             maxScore <= 0)
         {
-            SetActivityMessage("Maximum score must be a number greater than zero.", true);
+            SetActivityMessage(
+                "Maximum score must be a number greater than zero.",
+                true);
             return;
         }
 
-        var activity = State.AddActivity(selectedSubjectId, activityTitle.Trim(), activityArea, maxScore);
-        selectedActivityId = activity.Id;
-        activityTitle = "";
-        scoreInputs.Clear();
-        gradeMessage = "";
-        SetActivityMessage("Activity created. You can now enter student grades.", false);
+        try
+        {
+            var activity = State.AddActivityForTeacher(
+                currentUserId,
+                selectedSubjectId,
+                activityTitle.Trim(),
+                activityArea,
+                maxScore);
+
+            selectedActivityId = activity.Id;
+            activityTitle = "";
+            scoreInputs.Clear();
+            gradeMessage = "";
+
+            SetActivityMessage(
+                "Activity created. You can now enter student grades.",
+                false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetActivityMessage(
+                "You are not authorized to modify this subject.",
+                true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetActivityMessage(ex.Message, true);
+        }
     }
 
     private void SubmitGrades()
     {
-        if (SelectedActivity is null)
+        if (currentUserId is null || SelectedActivity is null)
         {
-            SetGradeMessage("Select an activity first.", true);
+            SetGradeMessage("Select a valid activity first.", true);
             return;
         }
 
         var pendingEntries = EnrolledStudents
             .Where(student => GetSubmittedGrade(student.Id) is null)
-            .Where(student => scoreInputs.TryGetValue(student.Id, out var value) && !string.IsNullOrWhiteSpace(value))
+            .Where(student =>
+                scoreInputs.TryGetValue(student.Id, out var value) &&
+                !string.IsNullOrWhiteSpace(value))
             .ToList();
 
         if (!pendingEntries.Any())
         {
-            SetGradeMessage("Enter at least one score before submitting.", true);
+            SetGradeMessage(
+                "Enter at least one score before submitting.",
+                true);
             return;
         }
 
-        var parsedScores = new List<(int StudentId, decimal Score)>();
+        var parsedScores =
+            new List<(int StudentId, decimal Score)>();
+
         foreach (var student in pendingEntries)
         {
             var rawScore = scoreInputs[student.Id];
-            if (!decimal.TryParse(rawScore, NumberStyles.Number, CultureInfo.InvariantCulture, out var score) ||
-                score < 0 || score > SelectedActivity.MaxScore)
+
+            if (!decimal.TryParse(
+                    rawScore,
+                    NumberStyles.Number,
+                    CultureInfo.InvariantCulture,
+                    out var score) ||
+                score < 0 ||
+                score > SelectedActivity.MaxScore)
             {
-                SetGradeMessage($"Enter a valid score for {student.Name}, between 0 and {SelectedActivity.MaxScore}.", true);
+                SetGradeMessage(
+                    $"Enter a valid score for {student.Name}, between 0 and {SelectedActivity.MaxScore}.",
+                    true);
                 return;
             }
 
             parsedScores.Add((student.Id, score));
         }
 
-        foreach (var entry in parsedScores)
+        try
         {
-            State.SubmitGrade(SelectedActivity.Id, entry.StudentId, entry.Score);
-            scoreInputs.Remove(entry.StudentId);
-        }
+            foreach (var entry in parsedScores)
+            {
+                State.SubmitGradeForTeacher(
+                    currentUserId,
+                    SelectedActivity.Id,
+                    entry.StudentId,
+                    entry.Score);
 
-        SetGradeMessage($"{parsedScores.Count} grade(s) submitted successfully. Submitted grades are now locked.", false);
+                scoreInputs.Remove(entry.StudentId);
+            }
+
+            SetGradeMessage(
+                $"{parsedScores.Count} grade(s) submitted successfully. Submitted grades are now locked.",
+                false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetGradeMessage(
+                "You are not authorized to grade this subject.",
+                true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetGradeMessage(ex.Message, true);
+        }
     }
 
     private EduTrackState.GradeItem? GetSubmittedGrade(int studentId) =>
@@ -449,10 +762,15 @@ else
             grade.IsSubmitted);
 
     private string GetScoreInput(int studentId) =>
-        scoreInputs.TryGetValue(studentId, out var value) ? value : "";
+        scoreInputs.TryGetValue(studentId, out var value)
+            ? value
+            : "";
 
     private void UpdateScore(int studentId, string? value)
     {
+        if (!EnrolledStudents.Any(student => student.Id == studentId))
+            return;
+
         scoreInputs[studentId] = value ?? "";
     }
 

@@ -1,264 +1,58 @@
+
 @page "/dashboard"
+@attribute [Authorize]
 @rendermode InteractiveServer
+
+@using System.Security.Claims
+@using EduTrack.Data
+@using EduTrack.Models
 @using EduTrack.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject EduTrackDbContext Db
 @inject EduTrackState State
-@inject EduTrackSession Session
 
 <PageTitle>Dashboard</PageTitle>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <h1 class="h3 mb-0">Dashboard</h1>
-    <span class="badge text-bg-dark">Role: @Session.ActiveRole</span>
-</div>
-
-@if (Session.ActiveRole == "Student")
+@if (isLoading)
 {
-    @if (Session.CurrentStudentId is null)
-    {
-        <div class="card p-4 mx-auto" style="max-width: 520px;">
-            <h4 class="mb-2">Student access</h4>
-            <p class="text-muted">Enter the email address registered by your school to view your academic dashboard.</p>
-            <label class="form-label" for="studentEmail">Student email</label>
-            <input id="studentEmail" type="email" class="form-control mb-3"
-                   @bind="studentEmail" @bind:event="oninput"
-                   placeholder="student@school.edu" />
-            <button type="button" class="btn btn-dark" @onclick="IdentifyStudent">Continue</button>
-            @if (!string.IsNullOrWhiteSpace(loginMessage))
-            {
-                <div class="alert alert-warning mt-3 mb-0 py-2" role="alert">@loginMessage</div>
-            }
-            <small class="text-muted mt-3">Demo access only. Email identification is not password-based authentication.</small>
-        </div>
-    }
-    else
-    {
-        var student = State.Students.FirstOrDefault(s => s.Id == Session.CurrentStudentId.Value && s.Active);
-
-        @if (student is null)
-        {
-            <div class="card p-4">
-                <p class="mb-2">This student account is no longer available.</p>
-                <button type="button" class="btn btn-outline-dark align-self-start" @onclick="LogoutStudent">Return to student access</button>
-            </div>
-        }
-        else
-        {
-            var enrolledSubjects = GetEnrolledSubjectsForStudent(student.Id);
-            var availableAverages = enrolledSubjects
-                .Where(item => item.Average.HasValue)
-                .Select(item => item.Average!.Value)
-                .ToList();
-            var overallAverage = availableAverages.Count == 0
-                ? (decimal?)null
-                : Math.Round(availableAverages.Average(), 1);
-
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                <div>
-                    <h2 class="h4 mb-1">Welcome, @student.Name</h2>
-                    <p class="text-muted mb-0">@student.Email · @student.Section</p>
-                </div>
-                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="LogoutStudent">Change student</button>
-            </div>
-
-            <div class="row g-3 mb-4">
-                <div class="col-12 col-sm-6">
-                    <div class="card p-3 h-100">
-                        <small class="text-muted">Enrolled subjects</small>
-                        <div class="fs-2 fw-bold">@enrolledSubjects.Count</div>
-                    </div>
-                </div>
-                <div class="col-12 col-sm-6">
-                    <div class="card p-3 h-100">
-                        <small class="text-muted">Overall average</small>
-                        <div class="fs-2 fw-bold">
-                            @(overallAverage.HasValue ? $"{overallAverage.Value:0.0}%" : "Not yet graded")
-                        </div>
-                        <small class="text-muted">Based on subjects with submitted grades</small>
-                    </div>
-                </div>
-            </div>
-
-            <h3 class="h5 mb-3">My academic record</h3>
-
-            @if (enrolledSubjects.Count == 0)
-            {
-                <div class="card p-4">
-                    <p class="text-muted mb-0">You are not enrolled in any subjects yet.</p>
-                </div>
-            }
-            else
-            {
-                @foreach (var item in enrolledSubjects)
-                {
-                    <div class="card p-3 mb-3">
-                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                            <div>
-                                <h4 class="h6 mb-1">@item.Subject.Code · @item.Subject.Name</h4>
-                                <small class="text-muted">Teacher: @item.Subject.TeacherName</small>
-                            </div>
-                            <div class="text-sm-end">
-                                <small class="text-muted d-block">Current weighted average</small>
-                                <strong class="fs-5">
-                                    @(item.Average.HasValue ? $"{item.Average.Value:0.0}%" : "Not yet graded")
-                                </strong>
-                            </div>
-                        </div>
-
-                        @if (item.Activities.Count == 0)
-                        {
-                            <p class="text-muted small mb-0">No activities have been created for this subject yet.</p>
-                        }
-                        else
-                        {
-                            <div class="table-responsive">
-                                <table class="table table-sm align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Activity</th>
-                                            <th>Category</th>
-                                            <th class="text-end">Grade</th>
-                                            <th class="text-end">Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var activity in item.Activities)
-                                        {
-                                            <tr>
-                                                <td>@activity.Activity.Title</td>
-                                                <td>@activity.Activity.Area</td>
-                                                <td class="text-end">
-                                                    @if (activity.Grade is not null)
-                                                    {
-                                                        <strong>@activity.Grade.Score.ToString("0.##") / @activity.Activity.MaxScore.ToString("0.##")</strong>
-                                                    }
-                                                    else
-                                                    {
-                                                        <span class="text-muted">—</span>
-                                                    }
-                                                </td>
-                                                <td class="text-end">
-                                                    @if (activity.Grade is not null)
-                                                    {
-                                                        <span class="badge text-bg-success">Graded</span>
-                                                    }
-                                                    else
-                                                    {
-                                                        <span class="badge text-bg-secondary">Not yet graded</span>
-                                                    }
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-                        <div class="small text-muted mt-3">
-                            Evaluation weights: Homework @item.Subject.HomeworkWeight% · Exam @item.Subject.ExamWeight%
-                        </div>
-                    </div>
-                }
-            }
-        }
-    }
+    <p>Loading dashboard...</p>
 }
-else if (Session.ActiveRole == "Teacher")
+else if (currentUser is null || !currentUser.Identity?.IsAuthenticated == true)
 {
-    var assignedStudentIds = State.Enrollments
-        .Select(e => e.StudentId)
-        .Distinct()
-        .ToList();
-
-    var classAverages = State.Enrollments
-        .Select(e => State.GetStudentSubjectAverage(e.StudentId, e.SubjectId))
-        .Where(average => average.HasValue)
-        .Select(average => average!.Value)
-        .ToList();
-
-    var classAverage = classAverages.Count == 0
-        ? (decimal?)null
-        : Math.Round(classAverages.Average(), 1);
-
-    var topStudents = State.Students
-        .Select(s =>
-        {
-            var subjects = GetEnrolledSubjectsForStudent(s.Id);
-            var averages = subjects
-                .Where(subject => subject.Average.HasValue)
-                .Select(subject => subject.Average!.Value)
-                .ToList();
-
-            decimal? average = averages.Count == 0
-                ? null
-                : Math.Round(averages.Average(), 1);
-
-            return new { s.Name, s.Section, Average = average };
-        })
-        .OrderByDescending(x => x.Average ?? -1m)
-        .Take(3)
-        .ToList();
-
-    <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-6">
-            <div class="card p-3">
-                <small class="text-muted">Assigned students</small>
-                <div class="fs-2 fw-bold">@assignedStudentIds.Count</div>
-            </div>
-        </div>
-        <div class="col-12 col-sm-6">
-            <div class="card p-3">
-                <small class="text-muted">Overall class average</small>
-                <div class="fs-2 fw-bold">
-                    @(classAverage.HasValue ? $"{classAverage.Value:0.0}%" : "Not yet graded")
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card p-3">
-        <h5 class="mb-3">Highest-performing students</h5>
-        @if (topStudents.Count == 0)
-        {
-            <p class="text-muted mb-0">No student performance data yet.</p>
-        }
-        else
-        {
-            <ul class="list-group list-group-flush">
-                @foreach (var top in topStudents)
-                {
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <span>@top.Name <small class="text-muted">(@top.Section)</small></span>
-                        <span class="badge text-bg-dark">
-                            @(top.Average.HasValue ? $"{top.Average.Value:0.0}%" : "Not yet graded")
-                        </span>
-                    </li>
-                }
-            </ul>
-        }
+    <div class="alert alert-warning">
+        You must sign in to access the dashboard.
     </div>
 }
-else
+else if (currentUser.IsInRole("Admin"))
 {
+    <h1 class="h3 mb-4">Administrative Dashboard</h1>
+
     <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-3">
-            <div class="card p-3">
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card p-3 h-100">
                 <small class="text-muted">Total students</small>
                 <div class="fs-2 fw-bold">@State.Students.Count</div>
             </div>
         </div>
-        <div class="col-12 col-sm-3">
-            <div class="card p-3">
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card p-3 h-100">
                 <small class="text-muted">Total teachers</small>
                 <div class="fs-2 fw-bold">@State.Teachers.Count</div>
             </div>
         </div>
-        <div class="col-12 col-sm-3">
-            <div class="card p-3">
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card p-3 h-100">
                 <small class="text-muted">Subjects</small>
                 <div class="fs-2 fw-bold">@State.Subjects.Count</div>
             </div>
         </div>
-        <div class="col-12 col-sm-3">
-            <div class="card p-3">
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card p-3 h-100">
                 <small class="text-muted">Enrollments</small>
                 <div class="fs-2 fw-bold">@State.Enrollments.Count</div>
             </div>
@@ -268,14 +62,289 @@ else
     <div class="card p-3">
         <h5 class="mb-2">Administrative overview</h5>
         <p class="text-muted mb-0">
-            Use <strong>Students</strong>, <strong>Teachers</strong>, <strong>Subjects</strong>, and <strong>Enrollments</strong> in the sidebar to manage users and courses. Grade evaluations remain restricted to teachers.
+            Manage students, teachers, subjects and enrollments.
+            Grade evaluations remain restricted to teachers.
         </p>
+    </div>
+}
+else if (currentUser.IsInRole("Teacher"))
+{
+    @if (teacherProfile is null || !teacherProfile.Active)
+    {
+        <div class="alert alert-warning">
+            Your account is not linked to an active teacher profile.
+            Contact an administrator.
+        </div>
+    }
+    else
+    {
+        var assignedSubjects = State.Subjects
+            .Where(s => s.TeacherId == teacherProfile.Id)
+            .ToList();
+
+        var subjectIds = assignedSubjects.Select(s => s.Id).ToHashSet();
+
+        var relevantEnrollments = State.Enrollments
+            .Where(e => subjectIds.Contains(e.SubjectId))
+            .ToList();
+
+        var assignedStudentIds = relevantEnrollments
+            .Select(e => e.StudentId)
+            .Distinct()
+            .ToHashSet();
+
+        var classAverages = relevantEnrollments
+            .Select(e => State.GetStudentSubjectAverage(e.StudentId, e.SubjectId))
+            .Where(a => a.HasValue)
+            .Select(a => a!.Value)
+            .ToList();
+
+        var classAverage = classAverages.Count == 0
+            ? (decimal?)null
+            : Math.Round(classAverages.Average(), 1);
+
+        <h1 class="h3 mb-1">Welcome, @teacherProfile.Name</h1>
+        <p class="text-muted mb-4">@teacherProfile.Specialty</p>
+
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-sm-4">
+                <div class="card p-3 h-100">
+                    <small class="text-muted">Assigned subjects</small>
+                    <div class="fs-2 fw-bold">@assignedSubjects.Count</div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-4">
+                <div class="card p-3 h-100">
+                    <small class="text-muted">Assigned students</small>
+                    <div class="fs-2 fw-bold">@assignedStudentIds.Count</div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-4">
+                <div class="card p-3 h-100">
+                    <small class="text-muted">Class average</small>
+                    <div class="fs-2 fw-bold">
+                        @(classAverage.HasValue ? $"{classAverage.Value:0.0}%" : "—")
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h2 class="h5 mb-3">My subjects</h2>
+
+        @if (assignedSubjects.Count == 0)
+        {
+            <div class="card p-4">
+                <p class="text-muted mb-0">
+                    You have not been assigned any subjects yet.
+                </p>
+            </div>
+        }
+        else
+        {
+            @foreach (var subject in assignedSubjects)
+            {
+                var subjectEnrollments = relevantEnrollments
+                    .Where(e => e.SubjectId == subject.Id)
+                    .ToList();
+
+                <div class="card p-3 mb-3">
+                    <h3 class="h6 mb-1">@subject.Code · @subject.Name</h3>
+                    <p class="text-muted small mb-3">
+                        @subjectEnrollments.Count enrolled students
+                    </p>
+
+                    @if (subjectEnrollments.Count == 0)
+                    {
+                        <p class="text-muted mb-0">
+                            No students enrolled in this subject.
+                        </p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var enrollment in subjectEnrollments)
+                            {
+                                <li class="list-group-item px-0">
+                                    @enrollment.StudentName
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+        }
+    }
+}
+else if (currentUser.IsInRole("Student"))
+{
+    @if (studentProfile is null || !studentProfile.Active)
+    {
+        <div class="alert alert-warning">
+            Your account is not linked to an active student profile.
+            Contact an administrator.
+        </div>
+    }
+    else
+    {
+        var enrolledSubjects = GetEnrolledSubjectsForStudent(studentProfile.Id);
+
+        var availableAverages = enrolledSubjects
+            .Where(item => item.Average.HasValue)
+            .Select(item => item.Average!.Value)
+            .ToList();
+
+        var overallAverage = availableAverages.Count == 0
+            ? (decimal?)null
+            : Math.Round(availableAverages.Average(), 1);
+
+        <div class="mb-4">
+            <h1 class="h3 mb-1">Welcome, @studentProfile.Name</h1>
+            <p class="text-muted mb-0">
+                @studentProfile.Email · @studentProfile.Section
+            </p>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-sm-6">
+                <div class="card p-3 h-100">
+                    <small class="text-muted">Enrolled subjects</small>
+                    <div class="fs-2 fw-bold">@enrolledSubjects.Count</div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6">
+                <div class="card p-3 h-100">
+                    <small class="text-muted">Overall average</small>
+                    <div class="fs-2 fw-bold">
+                        @(overallAverage.HasValue
+                            ? $"{overallAverage.Value:0.0}%"
+                            : "Not yet graded")
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h2 class="h5 mb-3">My academic record</h2>
+
+        @if (enrolledSubjects.Count == 0)
+        {
+            <div class="card p-4">
+                <p class="text-muted mb-0">
+                    You are not enrolled in any subjects yet.
+                </p>
+            </div>
+        }
+        else
+        {
+            @foreach (var item in enrolledSubjects)
+            {
+                <div class="card p-3 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                        <div>
+                            <h3 class="h6 mb-1">
+                                @item.Subject.Code · @item.Subject.Name
+                            </h3>
+                            <small class="text-muted">
+                                Teacher: @item.Subject.TeacherName
+                            </small>
+                        </div>
+
+                        <div class="text-sm-end">
+                            <small class="text-muted d-block">
+                                Current weighted average
+                            </small>
+                            <strong class="fs-5">
+                                @(item.Average.HasValue
+                                    ? $"{item.Average.Value:0.0}%"
+                                    : "Not yet graded")
+                            </strong>
+                        </div>
+                    </div>
+
+                    @if (item.Activities.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">
+                            No activities have been created yet.
+                        </p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Activity</th>
+                                        <th>Category</th>
+                                        <th class="text-end">Grade</th>
+                                        <th class="text-end">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var activity in item.Activities)
+                                    {
+                                        <tr>
+                                            <td>@activity.Activity.Title</td>
+                                            <td>@activity.Activity.Area</td>
+                                            <td class="text-end">
+                                                @if (activity.Grade is not null)
+                                                {
+                                                    <strong>
+                                                        @activity.Grade.Score.ToString("0.##")
+                                                        /
+                                                        @activity.Activity.MaxScore.ToString("0.##")
+                                                    </strong>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                @if (activity.Grade is not null)
+                                                {
+                                                    <span class="badge text-bg-success">
+                                                        Graded
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge text-bg-secondary">
+                                                        Not yet graded
+                                                    </span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <div class="small text-muted mt-3">
+                        Evaluation weights:
+                        Homework @item.Subject.HomeworkWeight% ·
+                        Exam @item.Subject.ExamWeight%
+                    </div>
+                </div>
+            }
+        }
+    }
+}
+else
+{
+    <div class="alert alert-warning">
+        Your account does not have an authorized EduTrack role.
+        Contact an administrator.
     </div>
 }
 
 @code {
-    private string studentEmail = "";
-    private string loginMessage = "";
+    private ClaimsPrincipal? currentUser;
+    private AcademicStudent? studentProfile;
+    private AcademicTeacher? teacherProfile;
+    private bool isLoading = true;
 
     private sealed record ActivityGradeSummary(
         EduTrackState.ActivityItem Activity,
@@ -286,26 +355,36 @@ else
         decimal? Average,
         List<ActivityGradeSummary> Activities);
 
-    private void IdentifyStudent()
+    protected override async Task OnInitializedAsync()
     {
-        if (Session.TryIdentifyStudent(studentEmail))
+        var authenticationState =
+            await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        currentUser = authenticationState.User;
+
+        var userId = currentUser.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (!string.IsNullOrWhiteSpace(userId))
         {
-            loginMessage = "";
-            studentEmail = "";
-            return;
+            if (currentUser.IsInRole("Student"))
+            {
+                studentProfile = await Db.Students
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.UserId == userId);
+            }
+            else if (currentUser.IsInRole("Teacher"))
+            {
+                teacherProfile = await Db.Teachers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.UserId == userId);
+            }
         }
 
-        loginMessage = "We couldn't find an active student with that email. Check the address and try again.";
+        isLoading = false;
     }
 
-    private void LogoutStudent()
-    {
-        Session.ClearStudentSession();
-        studentEmail = "";
-        loginMessage = "";
-    }
-
-    private List<StudentSubjectSummary> GetEnrolledSubjectsForStudent(int studentId)
+    private List<StudentSubjectSummary> GetEnrolledSubjectsForStudent(
+        int studentId)
     {
         var subjectIds = State.Enrollments
             .Where(e => e.StudentId == studentId)
@@ -317,7 +396,9 @@ else
 
         foreach (var subjectId in subjectIds)
         {
-            var subject = State.Subjects.FirstOrDefault(s => s.Id == subjectId);
+            var subject = State.Subjects
+                .FirstOrDefault(s => s.Id == subjectId);
+
             if (subject is null)
                 continue;
 

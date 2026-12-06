@@ -1,0 +1,31 @@
+
+@page "/Account/Logout"
+@model EduTrack.Pages.Account.LogoutModel
+@{
+    ViewData["Title"] = "Sign out";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EduTrack - Sign out</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+</head>
+<body class="bg-dark text-light">
+    <main class="container min-vh-100 d-flex align-items-center justify-content-center">
+        <div class="card bg-secondary text-light border-0 shadow p-4"
+             style="width: 100%; max-width: 420px;">
+            <h1 class="h4 mb-3">Sign out</h1>
+            <p>Are you sure you want to sign out?</p>
+
+            <form method="post">
+                <button type="submit" class="btn btn-danger w-100">
+                    Sign out
+                </button>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

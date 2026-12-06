@@ -1,70 +1,75 @@
+
 @inherits LayoutComponentBase
-@using EduTrack.Services
-@inject EduTrackSession Session
 
 <div class="d-flex" style="min-height:100vh">
-    <nav class="d-none d-md-block border-end bg-light p-3" style="width:220px">
+    <nav class="d-none d-md-block border-end bg-light p-3"
+         style="width:220px">
+
         <h5 class="fw-bold mb-3">EduTrack</h5>
 
-        <div class="mb-3">
-            <label class="form-label small text-muted mb-1">Active role (test)</label>
-            <select class="form-select form-select-sm" @bind="Session.ActiveRole">
-                <option value="Student">Student</option>
-                <option value="Teacher">Teacher</option>
-                <option value="Admin">Admin</option>
-            </select>
-        </div>
+        <AuthorizeView>
+            <Authorized Context="userAuth">
+                <div class="mb-3">
+                    <div class="small text-muted">Signed in as</div>
+                    <div class="fw-semibold text-break">
+                        @userAuth.User.Identity?.Name
+                    </div>
+                    <a href="/Account/Logout" class="small">Sign out</a>
+                </div>
 
-        <ul class="nav flex-column gap-1">
-            <li class="nav-item">
-                <NavLink class="nav-link" href="dashboard">Dashboard</NavLink>
-            </li>
+                <ul class="nav flex-column gap-1">
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="dashboard">
+                            Dashboard
+                        </NavLink>
+                    </li>
 
-            @if (Session.ActiveRole == "Admin")
-            {
-                <li class="nav-item mt-3 small text-uppercase text-muted fw-semibold px-3">Admin</li>
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="students">Students</NavLink>
-                </li>
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="teachers">Teachers</NavLink>
-                </li>
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="subjects">Subjects</NavLink>
-                </li>
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="enrollments">Enrollments</NavLink>
-                </li>
-            }
+                    @if (userAuth.User.IsInRole("Admin"))
+                    {
+                        <li class="nav-item">
+                            <NavLink class="nav-link" href="students">
+                                Students
+                            </NavLink>
+                        </li>
+                        <li class="nav-item">
+                            <NavLink class="nav-link" href="teachers">
+                                Teachers
+                            </NavLink>
+                        </li>
+                        <li class="nav-item">
+                            <NavLink class="nav-link" href="subjects">
+                                Subjects
+                            </NavLink>
+                        </li>
+                        <li class="nav-item">
+                            <NavLink class="nav-link" href="enrollments">
+                                Enrollments
+                            </NavLink>
+                        </li>
+                    }
 
-            @if (Session.ActiveRole == "Teacher")
-            {
-                <li class="nav-item mt-3 small text-uppercase text-muted fw-semibold px-3">Teacher</li>
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="teacher/grading">Activities &amp; Grading</NavLink>
-                </li>
-            }
-        </ul>
+                    @if (userAuth.User.IsInRole("Teacher"))
+                    {
+                        <li class="nav-item">
+                            <NavLink class="nav-link" href="/teacher/grading">
+                             Grading
+                            </NavLink>
+                        </li>
+                    }
+                </ul>
+            </Authorized>
+
+            <NotAuthorized>
+    <p class="text-muted small">You are not signed in.</p>
+    <a href="/Account/Login" class="btn btn-primary btn-sm">
+        Sign in
+    </a>
+</NotAuthorized>
+
+        </AuthorizeView>
     </nav>
 
     <main class="flex-grow-1 p-3 p-md-4 pb-5 mb-4">
         @Body
     </main>
 </div>
-
-<nav class="d-md-none fixed-bottom bg-white border-top d-flex justify-content-around py-2 small">
-    <NavLink class="text-dark text-decoration-none" href="dashboard">Dashboard</NavLink>
-
-    @if (Session.ActiveRole == "Admin")
-    {
-        <NavLink class="text-dark text-decoration-none" href="students">Students</NavLink>
-        <NavLink class="text-dark text-decoration-none" href="teachers">Teachers</NavLink>
-        <NavLink class="text-dark text-decoration-none" href="subjects">Subjects</NavLink>
-        <NavLink class="text-dark text-decoration-none" href="enrollments">Enrollments</NavLink>
-    }
-
-    @if (Session.ActiveRole == "Teacher")
-    {
-        <NavLink class="text-dark text-decoration-none" href="teacher/grading">Grading</NavLink>
-    }
-</nav>
