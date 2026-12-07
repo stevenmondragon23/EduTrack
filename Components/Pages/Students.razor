@@ -13,6 +13,36 @@
     <button type="button" class="btn btn-dark" @onclick="OpenAddForm">Add student</button>
 </div>
 
+@if (pendingDeleteId is not null)
+{
+    <div class="alert alert-warning" role="alert">
+        <p class="mb-2">
+            Delete <strong>@pendingDeleteName</strong> permanently?
+            This also deletes the student's enrollments and grades.
+            This action cannot be undone.
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(deleteMessage))
+        {
+            <p class="mb-2 text-danger">@deleteMessage</p>
+        }
+
+        <button type="button"
+                class="btn btn-danger btn-sm me-2"
+                @onclick="ConfirmDeleteStudent"
+                disabled="@isDeleting">
+            @(isDeleting ? "Deleting..." : "Delete permanently")
+        </button>
+
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm"
+                @onclick="CancelDelete"
+                disabled="@isDeleting">
+            Cancel
+        </button>
+    </div>
+}
+
 @if (showForm)
 {
     <div class="card p-3 mb-3">
@@ -120,6 +150,13 @@ else
                                     @onclick="() => EditStudent(s)">
                                 Edit
                             </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger ms-1"
+                                    @onclick="() => RequestDelete(s)"
+                                    disabled="@isDeleting">
+                                Delete
+                            </button>
                         </td>
                     </tr>
                 }
@@ -144,6 +181,11 @@ else
     private string section = "";
     private string password = "";
     private string validationMessage = "";
+
+    private int? pendingDeleteId;
+    private string pendingDeleteName = "";
+    private string deleteMessage = "";
+    private bool isDeleting;
 
     private IEnumerable<EduTrackState.StudentItem> Filtered =>
         State.Students.Where(s =>
@@ -172,6 +214,54 @@ else
         password = "";
         validationMessage = "";
         showForm = true;
+    }
+
+    private void RequestDelete(EduTrackState.StudentItem student)
+    {
+        CancelForm();
+        pendingDeleteId = student.Id;
+        pendingDeleteName = student.Name;
+        deleteMessage = "";
+    }
+
+    private void CancelDelete()
+    {
+        pendingDeleteId = null;
+        pendingDeleteName = "";
+        deleteMessage = "";
+    }
+
+    private async Task ConfirmDeleteStudent()
+    {
+        if (pendingDeleteId is null || isDeleting)
+            return;
+
+        isDeleting = true;
+        deleteMessage = "";
+
+        try
+        {
+            var result = await Accounts.DeleteStudentAsync(pendingDeleteId.Value);
+
+            if (!result.Succeeded)
+            {
+                deleteMessage = string.Join(
+                    " ",
+                    result.Errors.Select(e => e.Description));
+                return;
+            }
+
+            State.Refresh();
+            CancelDelete();
+        }
+        catch
+        {
+            deleteMessage = "Could not delete the student. Please try again.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
     }
 
     private async Task SaveStudent()

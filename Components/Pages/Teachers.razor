@@ -15,6 +15,36 @@
     </button>
 </div>
 
+@if (pendingDeleteId is not null)
+{
+    <div class="alert alert-warning" role="alert">
+        <p class="mb-2">
+            Delete <strong>@pendingDeleteName</strong> permanently?
+            Their account will be removed and their subjects will remain
+            without an assigned teacher. This action cannot be undone.
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(deleteMessage))
+        {
+            <p class="mb-2 text-danger">@deleteMessage</p>
+        }
+
+        <button type="button"
+                class="btn btn-danger btn-sm me-2"
+                @onclick="ConfirmDeleteTeacher"
+                disabled="@isDeleting">
+            @(isDeleting ? "Deleting..." : "Delete permanently")
+        </button>
+
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm"
+                @onclick="CancelDelete"
+                disabled="@isDeleting">
+            Cancel
+        </button>
+    </div>
+}
+
 @if (showForm)
 {
     <div class="card p-3 mb-3">
@@ -120,6 +150,13 @@ else
                                     @onclick="() => EditTeacher(t)">
                                 Edit
                             </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger ms-1"
+                                    @onclick="() => RequestDelete(t)"
+                                    disabled="@isDeleting">
+                                Delete
+                            </button>
                         </td>
                     </tr>
                 }
@@ -144,6 +181,11 @@ else
     string specialty = "";
     string password = "";
     string errorMessage = "";
+
+    int? pendingDeleteId;
+    string pendingDeleteName = "";
+    string deleteMessage = "";
+    bool isDeleting;
 
     IEnumerable<EduTrackState.TeacherItem> Filtered => State.Teachers.Where(t =>
         string.IsNullOrWhiteSpace(search) ||
@@ -171,6 +213,54 @@ else
         password = "";
         errorMessage = "";
         showForm = true;
+    }
+
+    void RequestDelete(EduTrackState.TeacherItem teacher)
+    {
+        CancelForm();
+        pendingDeleteId = teacher.Id;
+        pendingDeleteName = teacher.Name;
+        deleteMessage = "";
+    }
+
+    void CancelDelete()
+    {
+        pendingDeleteId = null;
+        pendingDeleteName = "";
+        deleteMessage = "";
+    }
+
+    async Task ConfirmDeleteTeacher()
+    {
+        if (pendingDeleteId is null || isDeleting)
+            return;
+
+        isDeleting = true;
+        deleteMessage = "";
+
+        try
+        {
+            var result = await Accounts.DeleteTeacherAsync(pendingDeleteId.Value);
+
+            if (!result.Succeeded)
+            {
+                deleteMessage = string.Join(
+                    " ",
+                    result.Errors.Select(e => e.Description));
+                return;
+            }
+
+            State.Refresh();
+            CancelDelete();
+        }
+        catch
+        {
+            deleteMessage = "Could not delete the teacher. Please try again.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
     }
 
     async Task SaveTeacher()

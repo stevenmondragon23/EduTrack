@@ -75,6 +75,76 @@ public class AcademicAccountService
             });
     }
 
+public async Task<IdentityResult> DeleteStudentAsync(int studentId)
+{
+    var student = await _db.Students
+        .FirstOrDefaultAsync(s => s.Id == studentId);
+
+    if (student is null)
+        return NotFoundError("Student");
+
+    await using var transaction =
+        await _db.Database.BeginTransactionAsync();
+
+    if (!string.IsNullOrWhiteSpace(student.UserId))
+    {
+        var user = await _userManager.FindByIdAsync(student.UserId);
+
+        if (user is not null)
+        {
+            var result = await _userManager.DeleteAsync(user);
+
+            if (!result.Succeeded)
+                return result;
+        }
+    }
+
+    // Enrollments and grades are cascade-deleted.
+    // Subjects and activities remain.
+    _db.Students.Remove(student);
+
+    await _db.SaveChangesAsync();
+    await transaction.CommitAsync();
+
+    return IdentityResult.Success;
+}
+
+public async Task<IdentityResult> DeleteTeacherAsync(int teacherId)
+{
+    var teacher = await _db.Teachers
+        .FirstOrDefaultAsync(t => t.Id == teacherId);
+
+    if (teacher is null)
+        return NotFoundError("Teacher");
+
+    await using var transaction =
+        await _db.Database.BeginTransactionAsync();
+
+    if (!string.IsNullOrWhiteSpace(teacher.UserId))
+    {
+        var user = await _userManager.FindByIdAsync(teacher.UserId);
+
+        if (user is not null)
+        {
+            var result = await _userManager.DeleteAsync(user);
+
+            if (!result.Succeeded)
+                return result;
+        }
+    }
+
+    // Subject.TeacherId uses SetNull.
+    // Subjects, activities and grades remain.
+    _db.Teachers.Remove(teacher);
+
+    await _db.SaveChangesAsync();
+    await transaction.CommitAsync();
+
+    return IdentityResult.Success;
+}
+
+
+
     private async Task<IdentityResult> CreateAcademicAccountAsync(
         string name,
         string email,
@@ -127,6 +197,15 @@ public class AcademicAccountService
         {
             Code = "DuplicateAcademicEmail",
             Description = "This email is already registered in EduTrack."
+        });
+    }
+
+        private static IdentityResult NotFoundError(string recordType)
+    {
+        return IdentityResult.Failed(new IdentityError
+        {
+            Code = $"{recordType}NotFound",
+            Description = $"The selected {recordType.ToLowerInvariant()} could not be found."
         });
     }
 }
