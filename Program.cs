@@ -60,8 +60,16 @@ builder.Services.AddScoped<EduTrackSession>();
 builder.Services.AddScoped<AcademicAccountService>();
 
 var app = builder.Build();
+
 using (var scope = app.Services.CreateScope())
 {
+    var db = scope.ServiceProvider
+        .GetRequiredService<EduTrackDbContext>();
+
+    // Create or update the database schema.
+    await db.Database.MigrateAsync();
+
+    // Create roles and the administrator account.
     await IdentitySeeder.SeedAsync(
         scope.ServiceProvider,
         app.Configuration);
